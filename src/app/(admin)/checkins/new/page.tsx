@@ -498,13 +498,7 @@ const NewCheckInPage: React.FC = () => {
       return;
     }
 
-    // Security validation
-    if (!formData.valuableItems.trim()) {
-      setError('Valuable items documentation is required for all customers');
-      setIsSubmitting(false);
-      return;
-    }
-
+    // Delayed wash security validation
     if (formData.washType === 'delayed') {
       if (!formData.securityCode.trim() ) {
         setError('Security code and user code are required for delayed wash customers');
@@ -1261,21 +1255,14 @@ const NewCheckInPage: React.FC = () => {
 
           {/* Valuable Items Documentation */}
           <div className="mb-6">
-            <FormField label="Valuable Items Documentation" required>
+            <FormField label="Valuable Items Documentation (optional)">
               <TextArea
                 value={formData.valuableItems}
                 onChange={(value) => handleInputChange('valuableItems', value)}
-                placeholder={formData.washType === 'instant' 
-                  ? "Note of valuable items for instant wash..." 
-                  : "Note of valuable items and check-in process for delayed wash..."
-                }
                 rows={3}
               />
               <p className="text-sm text-gray-600 dark:text-gray-400 mt-2">
-                {formData.washType === 'instant' 
-                  ? "For instant wash: Take note of valuable items only"
-                  : "For delayed wash: Take note of valuable items AND complete check-in process"
-                }
+                Add a note about any valuables left in the vehicle.
               </p>
             </FormField>
           </div>
