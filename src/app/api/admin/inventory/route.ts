@@ -1,3 +1,4 @@
+import { requireActiveUser } from '@/lib/apiAuth';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { recordInventoryMovement } from '@/lib/inventoryMovements';
@@ -114,6 +115,9 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const auth = await requireActiveUser(request, supabaseAdmin);
+    if (auth.error) return auth.error;
+
     const { 
       name, 
       category, 
@@ -182,7 +186,7 @@ export async function POST(request: NextRequest) {
       movementType: 'initial',
       previousBalance: 0,
       newBalance: newItem.current_stock,
-      adminId: request.headers.get('X-Admin-ID'),
+      adminId: auth.user.id,
       reason: 'New item added'
     });
 

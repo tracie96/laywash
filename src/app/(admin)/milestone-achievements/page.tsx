@@ -1,4 +1,5 @@
 "use client";
+import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import React, { useState, useEffect, useCallback } from "react";
 import PageBreadCrumb from "@/components/common/PageBreadCrumb";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -145,11 +146,7 @@ const MilestoneAchievementsPage: React.FC = () => {
         params.append('milestoneId', milestoneId);
       }
 
-      const response = await fetch(`/api/admin/milestone-achievements?${params.toString()}`, {
-        headers: {
-          'X-Admin-ID': user.id,
-        },
-      });
+      const response = await fetch(`/api/admin/milestone-achievements?${params.toString()}`);
       const data = await response.json();
       
       if (data.success) {
@@ -230,7 +227,6 @@ const MilestoneAchievementsPage: React.FC = () => {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          'X-Admin-ID': user.id,
         },
         body: JSON.stringify({ 
           milestoneId,
@@ -429,7 +425,7 @@ const MilestoneAchievementsPage: React.FC = () => {
 
     try {
       // Create bonus entry
-      const bonusResponse = await fetch('/api/admin/bonuses', {
+      const bonusResponse = await authenticatedFetch('/api/admin/bonuses', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

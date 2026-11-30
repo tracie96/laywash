@@ -1,4 +1,5 @@
 "use client";
+import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import React, { useState, useEffect, useCallback } from "react";
 import PageBreadCrumb from "@/components/common/PageBreadCrumb";
 import { PlusIcon, PencilIcon, EyeIcon } from "@/icons";
@@ -130,11 +131,7 @@ const OperationsCustomersPage: React.FC = () => {
       if (filterType !== 'all') params.append('filter', filterType);
       params.append('limit', '10000'); 
       
-      const response = await fetch(`/api/admin/customers?${params.toString()}`, {
-        headers: {
-          'X-Admin-ID': user.id,
-        },
-      });
+      const response = await authenticatedFetch(`/api/admin/customers?${params.toString()}`);
       const data = await response.json();
       if (data.success) {
         setCustomers(data.customers);

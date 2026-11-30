@@ -1,4 +1,5 @@
 "use client";
+import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
@@ -81,11 +82,7 @@ const AdminDashboard: React.FC = () => {
     if (!user?.id) return;
     
     try {
-      const response = await fetch('/api/admin/dashboard-metrics', {
-        headers: {
-          'X-Admin-ID': user.id,
-        },
-      });
+      const response = await authenticatedFetch('/api/admin/dashboard-metrics');
       const result = await response.json();
       
       if (result.success) {
@@ -114,11 +111,7 @@ const AdminDashboard: React.FC = () => {
     if (!user?.id) return;
     
     try {
-      const response = await fetch('/api/admin/check-ins?limit=5&sortBy=check_in_time&sortOrder=desc', {
-        headers: {
-          'X-Admin-ID': user.id,
-        },
-      });
+      const response = await authenticatedFetch('/api/admin/check-ins?limit=5&sortBy=check_in_time&sortOrder=desc');
       const result = await response.json();
       
       if (result.success) {

@@ -1,3 +1,4 @@
+import { getAdminLocationScope, requireActiveUser } from '@/lib/apiAuth';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { getOutstandingCharges } from '@/lib/washerTools';
@@ -15,44 +16,30 @@ const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey, {
 // GET - Fetch payment requests
 export async function GET(request: NextRequest) {
   try {
-    const currentAdminId = request.headers.get('X-Admin-ID');
+    const auth = await requireActiveUser(request, supabaseAdmin, ['admin', 'super_admin', 'car_washer']);
+    if (auth.error) return auth.error;
+    const currentAdminId = auth.user.id;
     
-    let isSuperAdmin = false;
-    let adminLocation: string | null = null;
-    
-    if (currentAdminId) {
-      const { data: adminUser } = await supabaseAdmin
-        .from('users')
-        .select('role')
-        .eq('id', currentAdminId)
-        .single();
-      
-      isSuperAdmin = adminUser?.role === 'super_admin';
-      
-      // Get admin's location if not super admin
-      if (!isSuperAdmin) {
-        const { data: adminProfile } = await supabaseAdmin
-          .from('admin_profiles')
-          .select('location')
-          .eq('user_id', currentAdminId)
-          .single();
-        
-        adminLocation = adminProfile?.location || null;
-      }
-    }
+    const adminScope = auth.user.role === 'admin'
+      ? await getAdminLocationScope(supabaseAdmin, auth.user)
+      : null;
 
     const { searchParams } = new URL(request.url);
-    const washerId = searchParams.get('washerId');
+    const washerId = auth.user.role === 'car_washer' ? currentAdminId : searchParams.get('washerId');
     const status = searchParams.get('status') || 'all';
     const search = searchParams.get('search');
     const sortBy = searchParams.get('sortBy') || 'created_at';
     const sortOrder = searchParams.get('sortOrder') || 'desc';
 
+    const washerJoin = adminScope
+      ? 'car_washer_profiles!payment_request_washer_id_fkey!inner'
+      : 'car_washer_profiles!payment_request_washer_id_fkey';
+
     let query = supabaseAdmin
       .from('payment_request')
       .select(`
         *,
-        washer:car_washer_profiles!payment_request_washer_id_fkey(
+        washer:${washerJoin}(
           user_id,
           assigned_location,
           users!car_washer_profiles_user_id_fkey(
@@ -68,6 +55,12 @@ export async function GET(request: NextRequest) {
     // Filter by washer if specified
     if (washerId) {
       query = query.eq('washer_id', washerId);
+    }
+
+    if (adminScope?.location) {
+      query = query.eq('washer.assigned_location', adminScope.location);
+    } else if (adminScope?.adminIds) {
+      query = query.in('washer.assigned_admin_id', adminScope.adminIds);
     }
 
     // Filter by status
@@ -108,13 +101,6 @@ export async function GET(request: NextRequest) {
         assigned_location: request.washer?.assigned_location
       }
     })) || [];
-
-    // Filter by washer's assigned location if admin has a location and is not super admin
-    if (!isSuperAdmin && adminLocation) {
-      transformedRequests = transformedRequests.filter(request => 
-        request.washer.assigned_location === adminLocation
-      );
-    }
 
     // Apply search filter if provided
     if (search) {

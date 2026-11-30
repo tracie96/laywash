@@ -1,4 +1,5 @@
 "use client";
+import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import React, { useState, useEffect, useCallback } from "react";
 import PageBreadCrumb from "@/components/common/PageBreadCrumb";
 import { useRouter } from "next/navigation";
@@ -168,7 +169,7 @@ const MilestonesPage: React.FC = () => {
       setIsCheckingMilestones(true);
       
       // First get all customers
-      const customersResponse = await fetch('/api/admin/customers');
+      const customersResponse = await authenticatedFetch('/api/admin/customers');
       const customersData = await customersResponse.json();
       
       if (!customersData.success) {

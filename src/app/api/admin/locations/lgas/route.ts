@@ -1,21 +1,17 @@
 import { NextResponse } from 'next/server';
-import { LocationService } from '../../../../../lib/locationService';
+import { LocationService, locationErrorResponse } from '../../../../../lib/locationService';
 
 // GET /api/admin/locations/lgas - Get all unique LGAs
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const lgas = await LocationService.getUniqueLGAs();
+    const lgas = await new LocationService(request.headers.get('Authorization')).getUniqueLGAs();
     
     return NextResponse.json({
       success: true,
       data: lgas
     });
   } catch (error) {
-    console.error('Error fetching LGAs:', error);
-    return NextResponse.json(
-      { success: false, error: 'Failed to fetch LGAs' },
-      { status: 500 }
-    );
+    return locationErrorResponse(error, 'Failed to fetch LGAs');
   }
 }
 

@@ -1,4 +1,5 @@
 "use client";
+import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import React, { useState, useEffect, useCallback } from 'react';
 import Badge from '@/components/ui/badge/Badge';
 import Button from '@/components/ui/button/Button';
@@ -183,14 +184,13 @@ const MyCheckInsPage: React.FC = () => {
       
       console.log('Updating check-in status to in_progress:', checkInId);
       
-      const response = await fetch(`/api/admin/check-ins/${checkInId}`, {
+      const response = await authenticatedFetch(`/api/admin/check-ins/${checkInId}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          status: 'in_progress',
-          userId: user?.id // Include user ID for role verification
+          status: 'in_progress'
         }),
       });
 
@@ -229,15 +229,14 @@ const MyCheckInsPage: React.FC = () => {
       
       console.log('Marking check-in as completed:', checkInId);
       
-      const response = await fetch(`/api/admin/check-ins/${checkInId}`, {
+      const response = await authenticatedFetch(`/api/admin/check-ins/${checkInId}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
           washer_completion_status: true, // Changed from 'completed' to true
-          actual_completion_time: new Date().toISOString(),
-          userId: user?.id 
+          actual_completion_time: new Date().toISOString()
         }),
       });
 

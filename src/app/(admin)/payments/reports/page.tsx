@@ -1,4 +1,5 @@
 "use client";
+import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import React, { useState, useEffect, useCallback } from 'react';
 import Button from '@/components/ui/button/Button';
 import { useAuth } from '@/context/AuthContext';
@@ -110,11 +111,7 @@ const PaymentReportsPage: React.FC = () => {
       
       if (!user?.id) return;
       
-      const response = await fetch(`/api/admin/payment-reports?${params.toString()}`, {
-        headers: {
-          'X-Admin-ID': user.id,
-        },
-      });
+      const response = await authenticatedFetch(`/api/admin/payment-reports?${params.toString()}`);
       const data = await response.json();
       
       if (data.success) {

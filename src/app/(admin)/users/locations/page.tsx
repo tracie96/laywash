@@ -1,4 +1,5 @@
 "use client";
+import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import React, { useState, useEffect, useCallback } from 'react';
 import { Location, LocationStats } from '../../../../types/location';
 import { PlusIcon, SearchIcon, EditIcon, TrashBinIcon, AlertIcon, CheckCircleIcon, CloseIcon, EyeIcon } from '../../../../icons';
@@ -37,6 +38,7 @@ const LocationsPage: React.FC = () => {
     is_active: boolean;
   }>>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   // Form state for create/edit
@@ -55,7 +57,7 @@ const LocationsPage: React.FC = () => {
   const fetchLocations = async () => {
     try {
       setLoading(true);
-      const response = await fetch('/api/admin/locations');
+      const response = await authenticatedFetch('/api/admin/locations');
       const result = await response.json();
       
       if (result.success) {
@@ -74,7 +76,7 @@ const LocationsPage: React.FC = () => {
 
   const fetchStats = async () => {
     try {
-      const response = await fetch('/api/admin/locations/stats');
+      const response = await authenticatedFetch('/api/admin/locations/stats');
       const result = await response.json();
       
       if (result.success) {
@@ -89,7 +91,7 @@ const LocationsPage: React.FC = () => {
 
   const fetchUniqueLGAs = async () => {
     try {
-      const response = await fetch('/api/admin/locations/lgas');
+      const response = await authenticatedFetch('/api/admin/locations/lgas');
       const result = await response.json();
       
       if (result.success) {
@@ -135,10 +137,11 @@ const LocationsPage: React.FC = () => {
   const handleCreateLocation = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
-    setError(null);
+    setFormError(null);
+    setSuccessMessage(null);
     
     try {
-      const response = await fetch('/api/admin/locations', {
+      const response = await authenticatedFetch('/api/admin/locations', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -152,14 +155,17 @@ const LocationsPage: React.FC = () => {
         createModal.closeModal();
         setFormData({ address: '', lga: '', is_active: true });
         setSuccessMessage('Location created successfully!');
-        fetchLocations();
+        setLocations(current => [result.data, ...current]);
+        setSearchTerm('');
+        setSelectedLGA('');
+        setStatusFilter('all');
         fetchStats();
         fetchUniqueLGAs();
       } else {
-        setError(result.error || 'Failed to create location');
+        setFormError(result.error || 'Failed to create location');
       }
     } catch (err) {
-      setError('Failed to create location. Please try again.');
+      setFormError('Failed to create location. Please try again.');
       console.error('Error creating location:', err);
     } finally {
       setIsSubmitting(false);
@@ -171,10 +177,11 @@ const LocationsPage: React.FC = () => {
     if (!editingLocation) return;
     
     setIsSubmitting(true);
-    setError(null);
+    setFormError(null);
+    setSuccessMessage(null);
     
     try {
-      const response = await fetch(`/api/admin/locations/${editingLocation.id}`, {
+      const response = await authenticatedFetch(`/api/admin/locations/${editingLocation.id}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -192,10 +199,10 @@ const LocationsPage: React.FC = () => {
         fetchLocations();
         fetchStats();
       } else {
-        setError(result.error || 'Failed to update location');
+        setFormError(result.error || 'Failed to update location');
       }
     } catch (err) {
-      setError('Failed to update location. Please try again.');
+      setFormError('Failed to update location. Please try again.');
       console.error('Error updating location:', err);
     } finally {
       setIsSubmitting(false);
@@ -205,7 +212,7 @@ const LocationsPage: React.FC = () => {
   const handleDeleteLocation = async (id: string) => {
     if (window.confirm('Are you sure you want to deactivate this location?')) {
       try {
-        const response = await fetch(`/api/admin/locations/${id}`, {
+        const response = await authenticatedFetch(`/api/admin/locations/${id}`, {
           method: 'DELETE',
         });
         
@@ -215,7 +222,7 @@ const LocationsPage: React.FC = () => {
           fetchLocations();
           fetchStats();
         } else {
-          console.error('Failed to delete location:', result.error);
+          setError(result.error || 'Failed to deactivate location.');
         }
       } catch (err) {
         console.error('Error deleting location:', err);
@@ -262,11 +269,13 @@ const LocationsPage: React.FC = () => {
   };
 
   const closeCreateModal = () => {
+    setFormError(null);
     createModal.closeModal();
     setFormData({ address: '', lga: '', is_active: true });
   };
 
   const closeEditModal = () => {
+    setFormError(null);
     editModal.closeModal();
     setEditingLocation(null);
     setFormData({ address: '', lga: '', is_active: true });
@@ -312,7 +321,7 @@ const LocationsPage: React.FC = () => {
         )}
 
         {successMessage && (
-          <div className="mb-6 bg-green-50 border border-green-200 rounded-md p-4">
+          <div role="status" className="mb-6 bg-green-50 border border-green-200 rounded-md p-4">
             <div className="flex">
               <div className="flex-shrink-0">
                 <CheckCircleIcon className="h-5 w-5 text-green-400" />
@@ -526,10 +535,15 @@ const LocationsPage: React.FC = () => {
         </div>
 
         {/* Create Location Modal */}
-        <Modal isOpen={createModal.isOpen} onClose={createModal.closeModal} className="max-w-md mx-4">
+        <Modal isOpen={createModal.isOpen} onClose={closeCreateModal} className="max-w-md mx-4">
           <div className="p-6">
             <h3 className="text-lg font-medium text-gray-900 mb-4">Create New Location</h3>
             <form onSubmit={handleCreateLocation}>
+              {formError && (
+                <p role="alert" className="mb-4 rounded-md bg-red-50 p-3 text-sm text-red-800">
+                  {formError}
+                </p>
+              )}
               <div className="mb-4">
                 <label className="block text-sm font-medium text-gray-700 mb-2">
                   Address
@@ -598,10 +612,15 @@ const LocationsPage: React.FC = () => {
         </Modal>
 
         {/* Edit Location Modal */}
-        <Modal isOpen={editModal.isOpen} onClose={editModal.closeModal}>
+        <Modal isOpen={editModal.isOpen} onClose={closeEditModal}>
           <div className="p-6 w-96">
             <h3 className="text-lg font-medium text-gray-900 mb-4">Edit Location</h3>
             <form onSubmit={handleUpdateLocation}>
+              {formError && (
+                <p role="alert" className="mb-4 rounded-md bg-red-50 p-3 text-sm text-red-800">
+                  {formError}
+                </p>
+              )}
               <div className="mb-4">
                 <label className="block text-sm font-medium text-gray-700 mb-2">
                   Address

@@ -1,4 +1,5 @@
 "use client";
+import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import React, { useState, useEffect, useCallback } from "react";
 import PageBreadCrumb from "@/components/common/PageBreadCrumb";
 import { Modal } from "@/components/ui/modal";
@@ -59,7 +60,7 @@ const FinancialReportsPage: React.FC = () => {
 
   const fetchLocations = useCallback(async () => {
     try {
-      const response = await fetch('/api/admin/locations');
+      const response = await authenticatedFetch('/api/admin/locations');
       const data = await response.json();
       
       if (data.success) {

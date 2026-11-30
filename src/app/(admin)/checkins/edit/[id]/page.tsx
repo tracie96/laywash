@@ -1,4 +1,5 @@
 "use client";
+import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Button from '@/components/ui/button/Button';
@@ -111,11 +112,7 @@ const EditCheckInPage: React.FC = () => {
       setIsLoading(true);
       setError(null);
 
-      const response = await fetch(`/api/admin/check-ins/${checkInId}`, {
-        headers: {
-          'X-Admin-ID': user?.id || ''
-        }
-      });
+      const response = await authenticatedFetch(`/api/admin/check-ins/${checkInId}`);
       const data = await response.json();
 
       if (data.success && data.checkIn) {
@@ -168,7 +165,7 @@ const EditCheckInPage: React.FC = () => {
   // Fetch workers
   const fetchWorkers = useCallback(async () => {
     try {
-      const response = await fetch('/api/admin/washers');
+      const response = await authenticatedFetch('/api/admin/washers');
       const data = await response.json();
       if (data.success) {
         setWorkers(data.washers);
@@ -322,11 +319,10 @@ const EditCheckInPage: React.FC = () => {
         services: servicesWithWorkers
       };
 
-      const response = await fetch(`/api/admin/check-ins/${checkInId}/edit`, {
+      const response = await authenticatedFetch(`/api/admin/check-ins/${checkInId}/edit`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-Admin-ID': user?.id || ''
         },
         body: JSON.stringify(submissionData)
       });

@@ -7,6 +7,9 @@ interface Option {
 }
 
 interface SearchableSelectProps {
+  id?: string;
+  searchInputMode?: React.InputHTMLAttributes<HTMLInputElement>['inputMode'];
+  normalizeSearch?: (value: string) => string;
   options: Option[];
   value: string;
   onChange: (value: string) => void;
@@ -17,6 +20,9 @@ interface SearchableSelectProps {
 }
 
 const SearchableSelect: React.FC<SearchableSelectProps> = ({
+  id,
+  searchInputMode,
+  normalizeSearch,
   options,
   value,
   onChange,
@@ -30,6 +36,7 @@ const SearchableSelect: React.FC<SearchableSelectProps> = ({
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
   const containerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   // Filter options based on search term
   const filteredOptions = options.filter(option =>
@@ -54,6 +61,8 @@ const SearchableSelect: React.FC<SearchableSelectProps> = ({
 
     switch (e.key) {
       case 'Escape':
+        e.preventDefault();
+        triggerRef.current?.focus();
         setIsOpen(false);
         setSearchTerm('');
         setHighlightedIndex(-1);
@@ -87,6 +96,7 @@ const SearchableSelect: React.FC<SearchableSelectProps> = ({
   // Handle option selection
   const handleSelect = (selectedValue: string) => {
     onChange(selectedValue);
+    triggerRef.current?.focus();
     setIsOpen(false);
     setSearchTerm('');
     setHighlightedIndex(-1);
@@ -118,7 +128,10 @@ const SearchableSelect: React.FC<SearchableSelectProps> = ({
     <div ref={containerRef} className={`relative ${className}`}>
       {/* Main select button */}
       <button
+        ref={triggerRef}
+        id={id}
         type="button"
+        aria-expanded={isOpen}
         onClick={() => {
           if (!disabled) {
             setIsOpen(!isOpen);
@@ -156,15 +169,17 @@ const SearchableSelect: React.FC<SearchableSelectProps> = ({
             <input
               ref={searchInputRef}
               type="text"
+              inputMode={searchInputMode}
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              onChange={event => {
+                const term = event.target.value;
+                setSearchTerm(normalizeSearch ? normalizeSearch(term) : term);
+                setHighlightedIndex(-1);
+              }}
+              aria-label={searchPlaceholder}
               placeholder={searchPlaceholder}
               className="w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-600 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') {
-                  setIsOpen(false);
-                }
-              }}
+              onKeyDown={handleKeyDown}
             />
           </div>
 

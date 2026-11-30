@@ -1,4 +1,5 @@
 "use client";
+import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import React, { useState, useCallback, useEffect } from 'react';
 import Badge from '@/components/ui/badge/Badge';
 import Button from '@/components/ui/button/Button';
@@ -63,7 +64,7 @@ const SalesPage: React.FC = () => {
   }, []);
   const fetchCustomers = useCallback(async () => {
     try {
-      const response = await fetch('/api/admin/customers');
+      const response = await authenticatedFetch('/api/admin/customers');
       const data = await response.json();
 
       if (data.success) {

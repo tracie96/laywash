@@ -1,3 +1,4 @@
+import { requireActiveUser } from '@/lib/apiAuth';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { recordInventoryMovement } from '@/lib/inventoryMovements';
@@ -17,6 +18,9 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireActiveUser(request, supabaseAdmin);
+    if (auth.error) return auth.error;
+
     const { id } = await params;
     const updateData = await request.json();
 
@@ -125,7 +129,7 @@ export async function PATCH(
         movementType: isIncrease ? 'stock_in' : 'stock_out',
         previousBalance: previousStock,
         newBalance: updatedItem.current_stock,
-        adminId: request.headers.get('X-Admin-ID'),
+        adminId: auth.user.id,
         reason: updateData.reason || (isIncrease ? 'Stock added' : 'Stock removed')
       });
     }

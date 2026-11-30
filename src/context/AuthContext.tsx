@@ -1,4 +1,5 @@
 "use client";
+import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { User, UserRole, Customer } from '../types/carwash';
 import { AuthService } from '../lib/auth';
@@ -336,7 +337,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       if (params?.sortBy) searchParams.append('sortBy', params.sortBy);
       if (params?.sortOrder) searchParams.append('sortOrder', params.sortOrder);
 
-      const response = await fetch(`/api/admin/customers?${searchParams.toString()}`);
+      const response = await authenticatedFetch(`/api/admin/customers?${searchParams.toString()}`);
       const result = await response.json();
       return { success: result.success, customers: result.customers, error: result.error };
     } catch (error) {

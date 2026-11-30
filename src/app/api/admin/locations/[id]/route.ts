@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { LocationService } from '../../../../../lib/locationService';
+import { LocationService, locationErrorResponse } from '../../../../../lib/locationService';
 import { UpdateLocationData } from '../../../../../types/location';
 
 // GET /api/admin/locations/[id] - Get a specific location
@@ -9,7 +9,7 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const location = await LocationService.getLocationById(id);
+    const location = await new LocationService(request.headers.get('Authorization')).getLocationById(id);
     
     if (!location) {
       return NextResponse.json(
@@ -23,11 +23,7 @@ export async function GET(
       data: location
     });
   } catch (error) {
-    console.error('Error fetching location:', error);
-    return NextResponse.json(
-      { success: false, error: 'Failed to fetch location' },
-      { status: 500 }
-    );
+    return locationErrorResponse(error, 'Failed to fetch location');
   }
 }
 
@@ -48,12 +44,12 @@ export async function PUT(
     }
 
     const { id } = await params;
-    const updatedLocation = await LocationService.updateLocation(id, body);
+    const updatedLocation = await new LocationService(request.headers.get('Authorization')).updateLocation(id, body);
     
     if (!updatedLocation) {
       return NextResponse.json(
-        { success: false, error: 'Failed to update location' },
-        { status: 500 }
+        { success: false, error: 'Location not found or you do not have permission to edit it.' },
+        { status: 404 }
       );
     }
 
@@ -62,11 +58,7 @@ export async function PUT(
       data: updatedLocation
     });
   } catch (error) {
-    console.error('Error updating location:', error);
-    return NextResponse.json(
-      { success: false, error: 'Failed to update location' },
-      { status: 500 }
-    );
+    return locationErrorResponse(error, 'Failed to update location');
   }
 }
 
@@ -75,13 +67,13 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-      const { id } = await params;
-    const success = await LocationService.deleteLocation(id);
+    const { id } = await params;
+    const success = await new LocationService(request.headers.get('Authorization')).deleteLocation(id);
     
     if (!success) {
       return NextResponse.json(
-        { success: false, error: 'Failed to delete location' },
-        { status: 500 }
+        { success: false, error: 'Location not found or you do not have permission to deactivate it.' },
+        { status: 404 }
       );
     }
 
@@ -90,11 +82,7 @@ export async function DELETE(
       message: 'Location deactivated successfully'
     });
   } catch (error) {
-    console.error('Error deleting location:', error);
-    return NextResponse.json(
-      { success: false, error: 'Failed to delete location' },
-      { status: 500 }
-    );
+    return locationErrorResponse(error, 'Failed to delete location');
   }
 }
 

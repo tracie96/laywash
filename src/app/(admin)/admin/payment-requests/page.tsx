@@ -1,4 +1,5 @@
 "use client";
+import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import React, { useState, useEffect, useCallback } from 'react';
 import Badge from '@/components/ui/badge/Badge';
 import Button from '@/components/ui/button/Button';
@@ -45,11 +46,7 @@ const AdminPaymentRequestsPage: React.FC = () => {
       setLoading(true);
       setError(null);
       
-      const response = await fetch('/api/admin/payment-requests?sortBy=created_at&sortOrder=desc', {
-        headers: {
-          'X-Admin-ID': user.id,
-        },
-      });
+      const response = await authenticatedFetch('/api/admin/payment-requests?sortBy=created_at&sortOrder=desc');
       
       if (!response.ok) {
         throw new Error('Failed to fetch payment requests');

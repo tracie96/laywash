@@ -1,4 +1,5 @@
 "use client";
+import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import React, { useState, useEffect } from 'react';
 import { DashboardMetrics } from '../../../types/carwash';
 import Link from 'next/link';
@@ -15,7 +16,7 @@ const SuperAdminDashboard: React.FC = () => {
       setLoading(true);
       setError(null);
 
-      const response = await fetch('/api/admin/dashboard-metrics');
+      const response = await authenticatedFetch('/api/admin/dashboard-metrics');
       const result = await response.json();
 
       if (!response.ok) {

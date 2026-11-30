@@ -1,4 +1,5 @@
 "use client";
+import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import React, { useState, useEffect } from "react";
 import PageBreadCrumb from "@/components/common/PageBreadCrumb";
 import { Modal } from "@/components/ui/modal";
@@ -135,7 +136,7 @@ const ToolsAssignmentsPage: React.FC = () => {
       const toolsResponse = await fetch('/api/admin/tools');
       const toolsData = await toolsResponse.json();
       // Fetch workers
-      const workersResponse = await fetch('/api/admin/washers');
+      const workersResponse = await authenticatedFetch('/api/admin/washers');
       const workersData = await workersResponse.json();
 
       // Transform API data to match our interface

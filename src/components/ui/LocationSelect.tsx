@@ -1,4 +1,5 @@
 "use client";
+import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import React, { useState, useEffect } from 'react';
 import { Location } from '../../types/location';
 
@@ -30,7 +31,7 @@ export const LocationSelect: React.FC<LocationSelectProps> = ({
   const fetchLocations = async () => {
     try {
       setLoading(true);
-      const response = await fetch('/api/admin/locations?is_active=true');
+      const response = await authenticatedFetch('/api/admin/locations?is_active=true');
       const result = await response.json();
       
       if (result.success) {

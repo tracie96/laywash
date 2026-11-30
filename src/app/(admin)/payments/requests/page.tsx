@@ -1,4 +1,5 @@
 "use client";
+import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import React, { useState, useCallback, useEffect } from "react";
 import PageBreadCrumb from "@/components/common/PageBreadCrumb";
 import { Modal } from "@/components/ui/modal";
@@ -33,11 +34,7 @@ const PaymentRequestsPage: React.FC = () => {
       params.append('sortBy', 'created_at');
       params.append('sortOrder', 'desc');
       
-      const response = await fetch(`/api/admin/payment-requests?${params.toString()}`, {
-        headers: {
-          'X-Admin-ID': user.id,
-        },
-      });
+      const response = await authenticatedFetch(`/api/admin/payment-requests?${params.toString()}`);
       const data = await response.json();
       
       if (data.success) {

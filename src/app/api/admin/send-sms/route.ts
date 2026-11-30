@@ -1,3 +1,4 @@
+import { requireActiveUser } from '@/lib/apiAuth';
 import { NextRequest, NextResponse } from 'next/server';
 import { SMSService } from '@/lib/sms';
 import { createClient } from '@supabase/supabase-js';
@@ -14,28 +15,8 @@ const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey, {
 
 export async function POST(request: NextRequest) {
   try {
-    const currentAdminId = request.headers.get('X-Admin-ID');
-
-    if (!currentAdminId) {
-      return NextResponse.json(
-        { success: false, error: 'Admin ID not provided in headers' },
-        { status: 400 }
-      );
-    }
-
-    const { data: adminUser, error: adminError } = await supabaseAdmin
-      .from('users')
-      .select('id, role')
-      .eq('id', currentAdminId)
-      .single();
-
-    if (adminError || !adminUser) {
-      return NextResponse.json(
-        { success: false, error: 'Admin user not found' },
-        { status: 404 }
-      );
-    }
-
+    const auth = await requireActiveUser(request, supabaseAdmin);
+    if (auth.error) return auth.error;
 
     const body = await request.json();
     const { checkInId } = body;

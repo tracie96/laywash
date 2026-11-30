@@ -1,4 +1,5 @@
 "use client";
+import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import React, { useState, useEffect } from "react";
 import PageBreadCrumb from "@/components/common/PageBreadCrumb";
 import { useRouter } from "next/navigation";
@@ -87,7 +88,7 @@ const UsersWashersPage: React.FC = () => {
       setLoading(true);
       setError(null);
       
-      const response = await fetch('/api/admin/washers');
+      const response = await authenticatedFetch('/api/admin/washers');
       const data = await response.json();
       
       if (data.success) {

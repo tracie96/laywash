@@ -1,6 +1,8 @@
+import { getAdminLocation, getAdminLocationScope, requireActiveUser } from '@/lib/apiAuth';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { selectAll } from '@/lib/supabaseQuery';
+import { normalizeWorkerTagNumber } from '@/lib/workerTags';
 
 // Define proper types
 interface ServiceData {
@@ -13,6 +15,7 @@ interface ServiceData {
 interface CheckInServiceItem {
   serviceId: string;
   workerId: string;
+  tagId: string;
   materials: Array<{
     materialId: string;
     materialName: string;
@@ -59,6 +62,7 @@ interface CheckIn {
   assigned_washer_id?: string;
   passcode?: string;
   washer_completion_status?: boolean;
+  worker_tags?: { tag_number: string } | null;
   assigned_admin?: { name?: string };
   total_amount: number;
   remarks?: string;
@@ -92,40 +96,10 @@ function calculateEstimatedDuration(services: CheckInService[]): number {
 
 export async function GET(request: NextRequest) {
   try {
-    // Get current admin user from request header (optional for super admins)
-    const currentAdminId = request.headers.get('X-Admin-ID');
+    const auth = await requireActiveUser(request, supabaseAdmin);
+    if (auth.error) return auth.error;
     
-    let isSuperAdmin = false;
-    let locationAdminIds: string[] | null = null;
-    
-    // If admin ID is provided, check if they're a super admin and get location admins
-    if (currentAdminId) {
-      const { data: adminUser } = await supabaseAdmin
-        .from('users')
-        .select('role')
-        .eq('id', currentAdminId)
-        .single();
-      
-      isSuperAdmin = adminUser?.role === 'super_admin';
-      
-      // Get all admins at same location if not super admin
-      if (!isSuperAdmin) {
-        const { data: adminProfile } = await supabaseAdmin
-          .from('admin_profiles')
-          .select('location')
-          .eq('user_id', currentAdminId)
-          .single();
-        
-        if (adminProfile?.location) {
-          const { data: locationAdmins } = await supabaseAdmin
-            .from('admin_profiles')
-            .select('user_id')
-            .eq('location', adminProfile.location);
-          
-          locationAdminIds = locationAdmins?.map(a => a.user_id) || [];
-        }
-      }
-    }
+    const { adminIds: locationAdminIds } = await getAdminLocationScope(supabaseAdmin, auth.user);
 
     const { searchParams } = new URL(request.url);
     const search = searchParams.get('search') || '';
@@ -135,6 +109,12 @@ export async function GET(request: NextRequest) {
     const date = searchParams.get('date') || '';
     const startDate = searchParams.get('startDate') || '';
     const endDate = searchParams.get('endDate') || '';
+    const startAt = searchParams.get('startAt');
+    const endBefore = searchParams.get('endBefore');
+    const utcTimestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+    if ([startAt, endBefore].some(value => value !== null && (!utcTimestamp.test(value) || Number.isNaN(Date.parse(value))))) {
+      return NextResponse.json({ success: false, error: 'Invalid check-in date range.' }, { status: 400 });
+    }
     const sortBy = searchParams.get('sortBy') || 'check_in_time';
     const sortOrder = searchParams.get('sortOrder') || 'desc';
     let checkIns: CheckIn[] = [];
@@ -169,6 +149,7 @@ export async function GET(request: NextRequest) {
         assigned_washer_id,
         assigned_admin_id,
         customer_id,
+        worker_tags (tag_number),
         washer_completion_status,
         created_at,
         updated_at,
@@ -198,7 +179,7 @@ export async function GET(request: NextRequest) {
         .order('id');
 
       // Filter by location (through assigned_admin_id)
-      if (locationAdminIds && locationAdminIds.length > 0) {
+      if (locationAdminIds) {
         baseQuery = baseQuery.in('assigned_admin_id', locationAdminIds);
       }
 
@@ -208,7 +189,10 @@ export async function GET(request: NextRequest) {
       }
 
       // Apply date filter - support both single date and date range
-      if (date) {
+      if (startAt || endBefore) {
+        if (startAt) baseQuery = baseQuery.gte('check_in_time', startAt);
+        if (endBefore) baseQuery = baseQuery.lt('check_in_time', endBefore);
+      } else if (date) {
         const targetDate = new Date(date);
         targetDate.setHours(0, 0, 0, 0);
         const endOfDay = new Date(date);
@@ -265,6 +249,7 @@ export async function GET(request: NextRequest) {
     // Text search runs in memory; Supabase OR filters across joined tables are unreliable
     if (search) {
       const searchLower = search.toLowerCase();
+      const tagQuery = normalizeWorkerTagNumber(search);
       checkIns = checkIns.filter(checkIn => {
         const customerName = checkIn.customers?.name || '';
         const customerPhone = checkIn.customers?.phone || '';
@@ -275,6 +260,7 @@ export async function GET(request: NextRequest) {
         return customerName.toLowerCase().includes(searchLower) ||
                customerPhone.toLowerCase().includes(searchLower) ||
                plate.toLowerCase().includes(searchLower) ||
+               (tagQuery !== '' && checkIn.worker_tags?.tag_number.includes(tagQuery)) ||
                userCode.toLowerCase().includes(searchLower) ||
                passcode.toLowerCase().includes(searchLower);
       });
@@ -290,6 +276,7 @@ export async function GET(request: NextRequest) {
       customerName: checkIn.customers?.name || 'Walk-in Customer',
       customerPhone: checkIn.customers?.phone || checkIn.customers?.email || 'N/A',
       licensePlate: checkIn.license_plate,
+      tagNumber: checkIn.worker_tags?.tag_number ?? null,
       vehicleType: checkIn.vehicle_type,
       vehicleMake: checkIn.vehicle_make || 'N/A',
       washType: checkIn.wash_type,
@@ -338,37 +325,10 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    // Get current admin user from request header
-    const currentAdminId = request.headers.get('X-Admin-ID');
-
-    if (!currentAdminId) {
-      return NextResponse.json(
-        { success: false, error: 'Admin ID not provided in headers' },
-        { status: 400 }
-      );
-    }
-
+    const auth = await requireActiveUser(request, supabaseAdmin);
+    if (auth.error) return auth.error;
+    const currentAdminId = auth.user.id;
     const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-    if (!uuidRegex.test(currentAdminId)) {
-      return NextResponse.json(
-        { success: false, error: 'Invalid admin ID format' },
-        { status: 400 }
-      );
-    }
-
-    // Verify that the admin user exists and has admin role
-    const { data: adminUser, error: adminError } = await supabaseAdmin
-      .from('users')
-      .select('id, role')
-      .eq('id', currentAdminId)
-      .single();
-
-    if (adminError || !adminUser) {
-      return NextResponse.json(
-        { success: false, error: 'Admin user not found' },
-        { status: 404 }
-      );
-    }
 
     const body = await request.json();
     const {
@@ -388,13 +348,40 @@ export async function POST(request: NextRequest) {
     } = body;
 
     // Validate required fields
-    if (!licensePlate || !vehicleType || !washType || !services || services.length === 0) {
+    if (!licensePlate || !vehicleType || !washType || !Array.isArray(services) || services.length === 0) {
       return NextResponse.json(
         { success: false, error: 'Missing required fields' },
         { status: 400 }
       );
     }
 
+
+    const serviceItems = services as CheckInServiceItem[];
+    const tagIds = new Set<string>();
+    for (const service of serviceItems) {
+      if (!uuidRegex.test(service?.serviceData?.id) || !service.serviceData.name) {
+        return NextResponse.json({ success: false, error: 'Choose a valid service.' }, { status: 400 });
+      }
+      if (typeof service.tagId !== 'string' || !uuidRegex.test(service.tagId)) {
+        return NextResponse.json({
+          success: false, error: `Choose a tag for ${service.serviceData.name}.`, serviceId: service.serviceId
+        }, { status: 400 });
+      }
+
+      const tagId = service.tagId.toLowerCase();
+      if (tagIds.has(tagId)) {
+        return NextResponse.json({
+          success: false, error: 'Choose a different tag for each service.', serviceId: service.serviceId
+        }, { status: 400 });
+      }
+      tagIds.add(tagId);
+    }
+
+    if (!(await getAdminLocation(supabaseAdmin, currentAdminId))) {
+      return NextResponse.json({
+        success: false, error: 'Your admin account needs an assigned location before you can use tags.'
+      }, { status: 403 });
+    }
 
     // Validate that all services have workers assigned
     const servicesWithoutWorkers = services.filter((service: CheckInServiceItem) => !service.workerId);
@@ -432,22 +419,8 @@ export async function POST(request: NextRequest) {
       );
     }
     
-    // Validate admin ID
-    if (!currentAdminId) {
-      return NextResponse.json(
-        { success: false, error: 'Admin ID is required' },
-        { status: 400 }
-      );
-    }
-    
-    // Create separate check-ins for each service
-    const createdCheckIns = [];
-    
-    for (const service of services) {
-      const serviceDuration = service.serviceData.duration || 30; // Default 30 minutes if not specified
-      const serviceAmount = service.serviceData.price || 0;
-      
-      const insertData = {
+    const entries = serviceItems.map(service => ({
+      check_in: {
         customer_id: customerId || null,
         license_plate: licensePlate,
         vehicle_type: vehicleType,
@@ -458,36 +431,55 @@ export async function POST(request: NextRequest) {
         remarks,
         valuable_items: valuableItems,
         assigned_washer_id: service.workerId,
+        tag_id: service.tagId.toLowerCase(),
         assigned_admin_id: currentAdminId,
-        estimated_completion_time: new Date(Date.now() + (serviceDuration * 60 * 1000)).toISOString(),
-        total_amount: serviceAmount,
+        estimated_completion_time: new Date(Date.now() + ((service.serviceData.duration || 30) * 60 * 1000)).toISOString(),
+        total_amount: service.serviceData.price || 0,
         user_code: userCode || null,
         passcode: securityCode,
         reason,
-        status: 'pending',
-        payment_status: 'pending',
-        check_in_time: new Date().toISOString()
-      };
-      
-      console.log('Creating check-in for service:', service.serviceData.name, 'with worker:', service.workerId);
+      },
+      service: {
+        service_id: service.serviceData.id,
+        service_name: service.serviceData.name,
+        price: service.serviceData.price,
+        duration: service.serviceData.duration,
+      },
+    }));
 
-      const { data: checkIn, error: checkInError } = await supabaseAdmin
-        .from('car_check_ins')
-        .insert(insertData)
-        .select()
-        .single();
+    const { data: checkIns, error: checkInError } = await supabaseAdmin
+      .rpc('save_tagged_check_ins_with_services', { entries });
 
-      if (checkInError) {
-        console.error('Error creating check-in for service:', service.serviceData.name, checkInError);
-        return NextResponse.json(
-          { success: false, error: `Failed to create check-in for service: ${service.serviceData.name}` },
-          { status: 500 }
-        );
+    if (checkInError) {
+      if (checkInError.code === 'PT422') {
+        const service = serviceItems.find(item => item.serviceData.id.toLowerCase() === checkInError.details);
+        const error = service
+          ? `${service.serviceData.name} is no longer available. Choose another service.`
+          : checkInError.message;
+        return NextResponse.json({ success: false, error }, { status: 422 });
       }
-      
-      createdCheckIns.push({ checkIn, service });
+
+      if (checkInError.code === 'PT409' || (checkInError.code === '23505' && checkInError.message.includes('car_check_ins_held_worker_tag_idx'))) {
+        const service = serviceItems.find(item => checkInError.details?.includes(item.tagId.toLowerCase()));
+        return NextResponse.json({
+          success: false,
+          error: service
+            ? `The tag for ${service.serviceData.name} is no longer available. Choose another tag.`
+            : 'A selected tag is no longer available. Refresh the tags and try again.',
+          serviceId: service?.serviceId,
+        }, { status: 409 });
+      }
+
+      console.error('Error creating check-ins:', checkInError);
+      return NextResponse.json({ success: false, error: 'Failed to create check-ins.' }, { status: 500 });
     }
 
+    const savedRows: (CheckIn & { tag_id: string; tag_number: string })[] = checkIns;
+    const checkInsByTag = new Map(savedRows.map(checkIn => [checkIn.tag_id, checkIn]));
+    const createdCheckIns = serviceItems.map(service => ({
+      checkIn: checkInsByTag.get(service.tagId.toLowerCase())!,
+      service,
+    }));
 
     // Check if customer has a bonus
     let customerHasBonus = false;
@@ -505,7 +497,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Create service records for each check-in
+    // Calculate income and store materials for each saved check-in
     for (const { checkIn, service } of createdCheckIns) {
       // Fetch service details including commission percentages from services table
       const { data: serviceDetails, error: serviceDetailsError } = await supabaseAdmin
@@ -535,25 +527,6 @@ export async function POST(request: NextRequest) {
         washerIncome = (service.serviceData.price * serviceDetails.washer_commission_percentage) / 100;
       }
       
-      const checkInService = {
-        check_in_id: checkIn.id,
-        service_id: service.serviceData.id,
-        service_name: service.serviceData.name,
-        price: service.serviceData.price,
-        // company_income: companyIncome,
-        // washer_income: washerIncome,
-        duration: service.serviceData.duration
-      };
-
-      const { error: servicesError } = await supabaseAdmin
-        .from('check_in_services')
-        .insert(checkInService);
-
-      if (servicesError) {
-        console.error('Error creating check-in service for:', service.serviceData.name, servicesError);
-        // Note: We don't fail here as the check-in was created successfully
-      }
-
       // Update the check-in with the calculated incomes
       const updateData: { company_income?: number; washer_income?: number } = {};
       // Always set company_income, even if it's 0 (for customers with bonus)
@@ -623,6 +596,7 @@ console.log('Check-in materials:', checkInMaterials);
       checkIns: createdCheckIns.map(({ checkIn, service }) => ({
         id: checkIn.id,
         serviceName: service.serviceData.name,
+        tagNumber: checkIn.tag_number,
         workerId: service.workerId,
         customerId: checkIn.customer_id,
         licensePlate: checkIn.license_plate,

@@ -1,3 +1,4 @@
+import { requireActiveUser } from '@/lib/apiAuth';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
@@ -18,30 +19,11 @@ export async function DELETE(
 ) {
   try {
     const { id } = await params;
-    const currentAdminId = request.headers.get('X-Admin-ID');
+    const auth = await requireActiveUser(request, supabaseAdmin);
+    if (auth.error) return auth.error;
+    const currentAdminId = auth.user.id;
 
-    if (!currentAdminId) {
-      return NextResponse.json(
-        { success: false, error: 'Admin ID is required' },
-        { status: 401 }
-      );
-    }
-
-    // Verify admin exists and get their role
-    const { data: adminUser, error: adminError } = await supabaseAdmin
-      .from('users')
-      .select('id, role')
-      .eq('id', currentAdminId)
-      .single();
-
-    if (adminError || !adminUser) {
-      return NextResponse.json(
-        { success: false, error: 'Admin user not found' },
-        { status: 404 }
-      );
-    }
-
-    const isSuperAdmin = adminUser.role === 'super_admin';
+    const isSuperAdmin = auth.user.role === 'super_admin';
 
     // Get the expense to check ownership
     const { data: expense, error: fetchError } = await supabaseAdmin

@@ -1,3 +1,4 @@
+import { getAdminLocationScope, requireActiveUser } from '@/lib/apiAuth';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
@@ -172,43 +173,15 @@ export async function GET(
     const { id } = await params;
     console.log('=== GET CHECK-IN API CALLED ===');
     
-    // Get current admin user from request header
-    const currentAdminId = request.headers.get('X-Admin-ID');
-
-    if (!currentAdminId) {
-      return NextResponse.json(
-        { success: false, error: 'Admin ID not provided in headers' },
-        { status: 400 }
-      );
-    }
-
-    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-    if (!uuidRegex.test(currentAdminId)) {
-      return NextResponse.json(
-        { success: false, error: 'Invalid admin ID format' },
-        { status: 400 }
-      );
-    }
-
-    // Verify that the admin user exists and has admin role
-    const { data: adminUser, error: adminError } = await supabaseAdmin
-      .from('users')
-      .select('id, role')
-      .eq('id', currentAdminId)
-      .single();
-
-    if (adminError || !adminUser) {
-      return NextResponse.json(
-        { success: false, error: 'Admin user not found' },
-        { status: 404 }
-      );
-    }
+    const auth = await requireActiveUser(request, supabaseAdmin);
+    if (auth.error) return auth.error;
 
     // Fetch the check-in with customer and vehicle information
     const { data: checkIn, error: checkInError } = await supabaseAdmin
       .from('car_check_ins')
       .select(`
         *,
+        worker_tags (tag_number),
         customers (
           id,
           name,
@@ -257,6 +230,7 @@ export async function GET(
       customerEmail: checkIn.customers?.email || '',
       customerPhone: checkIn.customers?.phone || '',
       licensePlate: checkIn.license_plate,
+      tagNumber: checkIn.worker_tags?.tag_number ?? null,
       vehicleType: checkIn.vehicle_type,
       vehicleColor: checkIn.vehicle_color,
       vehicleModel: checkIn.vehicle_model,
@@ -302,121 +276,49 @@ export async function PATCH(
   try {
     const { id } = await params;
     
-    // Test if request body is being consumed
-    console.log('Request method:', request.method);
-    console.log('Request headers:', Object.fromEntries(request.headers.entries()));
-    console.log('Request URL:', request.url);
-    
-    const updateData = await request.json();
-    
-    console.log('=== PATCH CHECK-IN UPDATE API CALLED ===');
-    console.log('Check-in ID:', id);
-    console.log('Received update data:', updateData);
-    console.log('User ID from request:', updateData?.userId);
-    console.log('Raw updateData keys:', Object.keys(updateData));
-    console.log('updateData.paymentStatus:', updateData);
-    console.log('updateData.paymentMethod:', updateData.paymentMethod);
-    
-    // Check if payment fields exist
-    if (updateData.paymentStatus) {
-      console.log('✅ paymentStatus found:', updateData.paymentStatus);
-    } else {
-      console.log('❌ paymentStatus NOT found in updateData');
-    }
-    
-    if (updateData.paymentMethod) {
-      console.log('✅ paymentMethod found:', updateData.paymentMethod);
-    } else {
-      console.log('❌ paymentMethod NOT found in updateData');
+    const auth = await requireActiveUser(request, supabaseAdmin, ['admin', 'super_admin', 'car_washer']);
+    if (auth.error) return auth.error;
+
+    const updateData = await request.json().catch(() => null);
+    if (!updateData || typeof updateData !== 'object' || Array.isArray(updateData)) {
+      return NextResponse.json({ success: false, error: 'Invalid check-in update.' }, { status: 400 });
     }
 
-    // Get user role for authorization checks
-    let userRole = null;
-    let checkInData = null;
-    
-    if (updateData?.userId) {
-      const { data: userData, error: userError } = await supabaseAdmin
-        .from('users')
-        .select('role')
-        .eq('id', updateData.userId)
-        .single();
+    const isWasher = auth.user.role === 'car_washer';
+    const { adminIds } = isWasher ? { adminIds: null } : await getAdminLocationScope(supabaseAdmin, auth.user);
 
-      if (userError || !userData) {
-        return NextResponse.json(
-          { success: false, error: 'User not found or unauthorized' },
-          { status: 400 }
-        );
+    if (isWasher) {
+      // Washers can start their assigned work and report it finished. Admins complete or cancel the check-in.
+      const allowedFields = ['status', 'washer_completion_status', 'washerCompletionStatus', 'actual_completion_time'];
+      if (Object.keys(updateData).some(key => !allowedFields.includes(key)) ||
+        (updateData.status !== undefined && updateData.status !== 'in_progress')) {
+        return NextResponse.json({ success: false, error: 'This change requires an admin.' }, { status: 403 });
       }
-      
-      userRole = userData.role;
-      console.log('User role:', userRole);
+    } else if (updateData.washer_completion_status !== undefined || updateData.washerCompletionStatus !== undefined) {
+      return NextResponse.json({
+        success: false, error: 'Only the assigned washer can report the wash complete.'
+      }, { status: 403 });
+    } else if (adminIds && updateData.assignedAdminId !== undefined && !adminIds.includes(updateData.assignedAdminId)) {
+      return NextResponse.json({ success: false, error: 'Choose an admin at your location.' }, { status: 403 });
     }
 
-    // Get check-in data for validation
-    if (updateData.status === 'completed' || updateData.washer_completion_status !== undefined) {
-      const { data: checkInDataResult, error: fetchError } = await supabaseAdmin
-        .from('car_check_ins')
-        .select('assigned_washer_id, assigned_admin_id, wash_type')
-        .eq('id', id)
-        .single();
+    let checkInQuery = supabaseAdmin.from('car_check_ins').select('wash_type, passcode').eq('id', id);
+    if (isWasher) {
+      checkInQuery = checkInQuery.eq('assigned_washer_id', auth.user.id);
+    } else if (adminIds) {
+      checkInQuery = checkInQuery.in('assigned_admin_id', adminIds);
+    }
 
-      if (fetchError || !checkInDataResult) {
-        return NextResponse.json(
-          { success: false, error: 'Check-in not found' },
-          { status: 400 }
-        );
+    const { data: checkInData, error: fetchError } = await checkInQuery.maybeSingle();
+    if (fetchError) throw fetchError;
+    if (!checkInData) {
+      return NextResponse.json({ success: false, error: 'Check-in not found.' }, { status: 404 });
+    }
+
+    if (updateData.status === 'completed' && checkInData.wash_type !== 'instant') {
+      if (!updateData.passcode || updateData.passcode !== checkInData.passcode) {
+        return NextResponse.json({ success: false, error: 'Enter the correct check-in passcode.' }, { status: 400 });
       }
-      
-      checkInData = checkInDataResult;
-    }
-
-    // Handle status completion (for admins)
-    if (updateData.status === 'completed') {
-      const isWorker = userRole === 'car_washer';
-      const isInstantCustomer = checkInData?.wash_type === 'instant';
-      
-      // Skip passcode if it's a worker OR if it's an admin with instant customer
-      if (!(isWorker || isInstantCustomer)) {
-        if (!updateData.passcode) {
-          return NextResponse.json(
-            { success: false, error: 'Passcode is required to mark check-in as completed for delayed wash customers' },
-            { status: 400 }
-          );
-        }
-
-        const { data: checkInPasscodeData, error: passcodeError } = await supabaseAdmin
-          .from('car_check_ins')
-          .select('passcode')
-          .eq('id', id)
-          .single();
-
-        if (passcodeError || !checkInPasscodeData?.passcode) {
-          return NextResponse.json(
-            { success: false, error: 'Check-in passcode not found. Please set a passcode when creating the check-in.' },
-            { status: 400 }
-          );
-        }
-
-        // Verify passcode
-        if (checkInPasscodeData.passcode !== updateData.passcode) {
-          return NextResponse.json(
-            { success: false, error: 'Invalid passcode' },
-            { status: 400 }
-          );
-        }
-
-        console.log('Passcode verified successfully for check-in:', id);
-      } else {
-        console.log('Passcode skipped for worker or instant customer, check-in:', id);
-      }
-    }
-
-    // Handle washer completion status (for car_washers only)
-    if (updateData.washer_completion_status !== undefined && userRole !== 'car_washer') {
-      return NextResponse.json(
-        { success: false, error: 'Only car washers can update washer completion status' },
-        { status: 403 }
-      );
     }
 
     // Validate the update data
@@ -563,11 +465,19 @@ export async function PATCH(
     console.log('Final payment_method value:', dbUpdateData.payment_method);
 
     // Update the check-in
-    const { data: checkIn, error } = await supabaseAdmin
+    let updateQuery = supabaseAdmin
       .from('car_check_ins')
       .update(dbUpdateData)
-      .eq('id', id)
-      .select(`
+      .eq('id', id);
+
+    // Keep the permission check on the update in case assignments change while the request runs.
+    if (isWasher) {
+      updateQuery = updateQuery.eq('assigned_washer_id', auth.user.id).in('status', ['pending', 'in_progress']);
+    } else if (adminIds) {
+      updateQuery = updateQuery.in('assigned_admin_id', adminIds);
+    }
+
+    const { data: checkIn, error } = await updateQuery.select(`
         *,
         customers (
           id,
@@ -588,7 +498,11 @@ export async function PATCH(
           phone
         )
       `)
-      .single();
+      .maybeSingle();
+
+    if (error?.code === 'PT409' || (error?.code === '23505' && error.message.includes('car_check_ins_held_worker_tag_idx'))) {
+      return NextResponse.json({ success: false, error: 'The tag on this check-in is no longer available.' }, { status: 409 });
+    }
 
     if (error) {
       console.error('Update check-in error:', error);
@@ -601,8 +515,8 @@ export async function PATCH(
     if (!checkIn) {
       console.log('Check-in not found after update');
       return NextResponse.json(
-        { success: false, error: 'Check-in not found' },
-        { status: 404 }
+        { success: false, error: 'The check-in changed. Refresh and try again.' },
+        { status: 409 }
       );
     }
 

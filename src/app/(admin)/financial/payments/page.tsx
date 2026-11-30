@@ -1,4 +1,5 @@
 "use client";
+import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import PageBreadCrumb from "@/components/common/PageBreadCrumb";
 
@@ -225,7 +226,7 @@ const FinancialPaymentsPage: React.FC = () => {
         const paymentQuery = paymentParams.toString();
         
         const [carWashResponse, salesResponse] = await Promise.all([
-          fetch(`/api/admin/payments${paymentQuery ? `?${paymentQuery}` : ''}`),
+          authenticatedFetch(`/api/admin/payments${paymentQuery ? `?${paymentQuery}` : ''}`),
           fetch(`/api/admin/sales-transactions${paymentQuery ? `?${paymentQuery}` : ''}`)
         ]);
         

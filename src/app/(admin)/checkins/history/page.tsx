@@ -1,4 +1,6 @@
 "use client";
+import { authenticatedFetch } from '@/lib/authenticatedFetch';
+import { normalizeWorkerTagNumber } from '@/lib/workerTags';
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import Badge from '@/components/ui/badge/Badge';
 import Button from '@/components/ui/button/Button';
@@ -6,11 +8,25 @@ import { Modal } from '@/components/ui/modal';
 import PasscodeModal from '@/components/admin/PasscodeModal';
 import { useAuth } from '@/context/AuthContext';
 
+function localDateValue(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function startOfNextDay(value: string) {
+  const date = new Date(value + 'T00:00:00');
+  date.setDate(date.getDate() + 1);
+  return date;
+}
+
 interface CheckIn {
   id: string;
   customerName: string;
   customerPhone: string;
   licensePlate: string;
+  tagNumber?: string | null;
   vehicleType: string;
   vehicleColor: string;
   vehicleMake?: string;
@@ -93,16 +109,13 @@ const CheckInHistoryPage: React.FC = () => {
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<'cash' | 'card' | 'pos'>('cash');
 
   // Helper function to get current date in YYYY-MM-DD format
-  const getCurrentDate = () => {
-    const today = new Date();
-    return today.toISOString().split('T')[0];
-  };
+  const getCurrentDate = () => localDateValue(new Date());
 
   // Helper function to get default start date (last 30 days)
   const getDefaultStartDate = () => {
     const date = new Date();
     date.setDate(date.getDate() - 30); // Last 30 days
-    return date.toISOString().split('T')[0];
+    return localDateValue(date);
   };
 
   // Date search state - default to last 30 days for better performance
@@ -151,11 +164,7 @@ const CheckInHistoryPage: React.FC = () => {
       if (startDate) params.append('startDate', startDate);
       if (endDate) params.append('endDate', endDate);
 
-      const response = await fetch(`/api/admin/earnings?${params.toString()}`, {
-        headers: {
-          'X-Admin-ID': user.id,
-        },
-      });
+      const response = await authenticatedFetch(`/api/admin/earnings?${params.toString()}`);
       const data = await response.json();
 
       if (!response.ok) {
@@ -176,7 +185,7 @@ const CheckInHistoryPage: React.FC = () => {
   // Fetch washers from API
   const fetchWashers = useCallback(async () => {
     try {
-      const response = await fetch('/api/admin/washers');
+      const response = await authenticatedFetch('/api/admin/washers');
       const result = await response.json();
 
       if (result.success) {
@@ -207,19 +216,15 @@ const CheckInHistoryPage: React.FC = () => {
 
       // Add date range parameters if they exist
       if (startDate) {
-        searchParams.append('startDate', startDate);
+        searchParams.append('startAt', new Date(startDate + 'T00:00:00').toISOString());
       }
       if (endDate) {
-        searchParams.append('endDate', endDate);
+        searchParams.append('endBefore', startOfNextDay(endDate).toISOString());
       }
 
       if (!user?.id) return;
 
-      const response = await fetch(`/api/admin/check-ins?${searchParams.toString()}`, {
-        headers: {
-          'X-Admin-ID': user.id,
-        },
-      });
+      const response = await authenticatedFetch(`/api/admin/check-ins?${searchParams.toString()}`);
       const result = await response.json();
 
       if (result.success) {
@@ -228,6 +233,7 @@ const CheckInHistoryPage: React.FC = () => {
           customerName: checkIn.customerName,
           customerPhone: checkIn.customerPhone,
           licensePlate: checkIn.licensePlate,
+          tagNumber: checkIn.tagNumber,
           vehicleType: checkIn.vehicleType,
           vehicleColor: checkIn.vehicleColor,
           vehicleMake: checkIn.vehicleMake,
@@ -500,20 +506,21 @@ const CheckInHistoryPage: React.FC = () => {
       const matchesName = checkIn.customerName.toLowerCase().includes(query);
       const matchesPhone = checkIn.customerPhone.toLowerCase().includes(query);
       const matchesPlate = checkIn.licensePlate.toLowerCase().includes(query);
+      const matchesTag = checkIn.tagNumber?.includes(normalizeWorkerTagNumber(query));
       const matchesWasher = checkIn.assignedWasher?.toLowerCase().includes(query) || false;
       const matchesCode = (checkIn.userCode || '').toLowerCase().includes(query) ||
         (checkIn.passcode || '').toLowerCase().includes(query);
-      if (!matchesName && !matchesPhone && !matchesPlate && !matchesWasher && !matchesCode) return false;
+      if (!matchesName && !matchesPhone && !matchesPlate && !matchesTag && !matchesWasher && !matchesCode) return false;
     }
 
     // Then filter by date range if dates are selected
     if (startDate || endDate) {
       const checkInDate = new Date(checkIn.checkInTime);
       const start = startDate ? new Date(startDate + 'T00:00:00') : null;
-      const end = endDate ? new Date(endDate + 'T23:59:59') : null;
+      const end = endDate ? startOfNextDay(endDate) : null;
 
       if (start && checkInDate < start) return false;
-      if (end && checkInDate > end) return false;
+      if (end && checkInDate >= end) return false;
     }
 
     return true;
@@ -536,14 +543,13 @@ const CheckInHistoryPage: React.FC = () => {
 
       console.log('Updating check-in status to in_progress:', checkInId);
 
-      const response = await fetch(`/api/admin/check-ins/${checkInId}`, {
+      const response = await authenticatedFetch(`/api/admin/check-ins/${checkInId}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          status: 'in_progress',
-          userId: user?.id // Include user ID for role verification
+          status: 'in_progress'
         }),
       });
 
@@ -578,7 +584,7 @@ const CheckInHistoryPage: React.FC = () => {
     try {
       setIsUpdatingPayment(selectedCheckInId);
 
-      const response = await fetch(`/api/admin/check-ins/${selectedCheckInId}`, {
+      const response = await authenticatedFetch(`/api/admin/check-ins/${selectedCheckInId}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -671,7 +677,7 @@ const CheckInHistoryPage: React.FC = () => {
         requestBody.reason = reason;
       }
 
-      const response = await fetch(`/api/admin/check-ins/${checkInId}`, {
+      const response = await authenticatedFetch(`/api/admin/check-ins/${checkInId}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -764,7 +770,7 @@ const CheckInHistoryPage: React.FC = () => {
 
   const handleAssignWasher = async (checkInId: string, washerId: string) => {
     try {
-      const response = await fetch(`/api/admin/check-ins/${checkInId}`, {
+      const response = await authenticatedFetch(`/api/admin/check-ins/${checkInId}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -796,11 +802,10 @@ const CheckInHistoryPage: React.FC = () => {
     try {
       setSendingSMS(checkInId);
 
-      const response = await fetch(`/api/admin/check-ins/${checkInId}/send-sms`, {
+      const response = await authenticatedFetch(`/api/admin/check-ins/${checkInId}/send-sms`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-Admin-ID': user?.id || '',
         },
         body: JSON.stringify({
           phoneNumber: customerPhone
@@ -1099,7 +1104,7 @@ const CheckInHistoryPage: React.FC = () => {
             <div className="flex-1">
               <input
                 type="text"
-                placeholder="Search by customer name, phone, license plate, or washer..."
+                placeholder="Search by name, phone, license plate, tag, or washer…"
                 value={searchQuery}
                 onChange={handleSearchChange}
                 className="w-full p-3 border border-gray-300 dark:border-gray-600 rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:ring-2 focus:ring-blue-500 focus:border-transparent"
@@ -1283,6 +1288,12 @@ const CheckInHistoryPage: React.FC = () => {
                       <p className="text-gray-600 dark:text-gray-400">License Plate</p>
                       <p className="font-medium text-gray-900 dark:text-white">{checkIn.licensePlate}</p>
                     </div>
+                    {checkIn.tagNumber && (
+                      <div>
+                        <p className="text-gray-600 dark:text-gray-400">Tag</p>
+                        <p className="font-medium tabular-nums text-gray-900 dark:text-white">{checkIn.tagNumber}</p>
+                      </div>
+                    )}
                     {checkIn.reason && (
                       <div>
                         <p className="text-gray-600 dark:text-gray-400">Reason</p>
@@ -1774,6 +1785,12 @@ const CheckInHistoryPage: React.FC = () => {
                     <div>
                       <p className="text-sm text-gray-600 dark:text-gray-400">Assigned Washer</p>
                       <p className="font-medium text-gray-900 dark:text-white">{selectedCheckIn.assignedWasher}</p>
+                    </div>
+                  )}
+                  {selectedCheckIn.tagNumber && (
+                    <div>
+                      <p className="text-sm text-gray-600 dark:text-gray-400">Tag</p>
+                      <p className="font-medium tabular-nums text-gray-900 dark:text-white">{selectedCheckIn.tagNumber}</p>
                     </div>
                   )}
                   {selectedCheckIn.assignedAdmin && (

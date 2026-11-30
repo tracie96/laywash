@@ -1,3 +1,4 @@
+import { getAdminLocationScope, requireActiveUser } from '@/lib/apiAuth';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
@@ -13,43 +14,10 @@ const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey, {
 
 export async function GET(request: NextRequest) {
   try {
-    // Get current admin user from request header (optional for super admins)
-    const currentAdminId = request.headers.get('X-Admin-ID');
+    const auth = await requireActiveUser(request, supabaseAdmin);
+    if (auth.error) return auth.error;
     
-    let isSuperAdmin = false;
-    let locationAdminIds: string[] | null = null;
-    
-    // If admin ID is provided, check if they're a super admin and get their location
-    if (currentAdminId) {
-      const { data: adminUser } = await supabaseAdmin
-        .from('users')
-        .select('role')
-        .eq('id', currentAdminId)
-        .single();
-      
-      isSuperAdmin = adminUser?.role === 'super_admin';
-      
-      // Get admin's location if not super admin
-      if (!isSuperAdmin) {
-        const { data: adminProfile } = await supabaseAdmin
-          .from('admin_profiles')
-          .select('location')
-          .eq('user_id', currentAdminId)
-          .single();
-        
-        const adminLocation = adminProfile?.location || null;
-
-        // Get all admins at the same location
-    if (adminLocation) {
-      const { data: locationAdmins } = await supabaseAdmin
-        .from('admin_profiles')
-        .select('user_id')
-        .eq('location', adminLocation);
-      
-      locationAdminIds = locationAdmins?.map(a => a.user_id) || [];
-    }
-      }
-    }
+    const { adminIds: locationAdminIds } = await getAdminLocationScope(supabaseAdmin, auth.user);
 
     // Get current date in Nigeria time - Vercel-specific approach
     const now = new Date();
@@ -105,7 +73,7 @@ export async function GET(request: NextRequest) {
       .not('actual_completion_time', 'is', null);
     
     // Filter by location (through assigned_admin_id)
-    if (locationAdminIds && locationAdminIds.length > 0) {
+    if (locationAdminIds) {
       checkInsQuery = checkInsQuery.in('assigned_admin_id', locationAdminIds);
     }
 
@@ -157,7 +125,7 @@ export async function GET(request: NextRequest) {
         .lte('actual_completion_time', altEndOfDay.toISOString())
         .not('actual_completion_time', 'is', null);
       
-      if (locationAdminIds && locationAdminIds.length > 0) {
+      if (locationAdminIds) {
         altQuery = altQuery.in('assigned_admin_id', locationAdminIds);
       }
       
@@ -186,7 +154,7 @@ export async function GET(request: NextRequest) {
           .order('check_in_time', { ascending: false })
           .limit(5);
         
-        if (locationAdminIds && locationAdminIds.length > 0) {
+        if (locationAdminIds) {
           recentQuery.in('assigned_admin_id', locationAdminIds);
         }
         
@@ -241,7 +209,7 @@ export async function GET(request: NextRequest) {
       .gte('created_at', startOfDay.toISOString())
       .lte('created_at', endOfDay.toISOString());
     
-    if (locationAdminIds && locationAdminIds.length > 0) {
+    if (locationAdminIds) {
       dailySalesQuery = dailySalesQuery.in('admin_id', locationAdminIds);
     }
 
@@ -262,7 +230,7 @@ export async function GET(request: NextRequest) {
       .gte('created_at', startOfWeek.toISOString())
       .lte('created_at', endOfWeek.toISOString());
     
-    if (locationAdminIds && locationAdminIds.length > 0) {
+    if (locationAdminIds) {
       weeklySalesQuery = weeklySalesQuery.in('admin_id', locationAdminIds);
     }
 
@@ -283,7 +251,7 @@ export async function GET(request: NextRequest) {
       .gte('created_at', startOfMonth.toISOString())
       .lte('created_at', endOfMonth.toISOString());
     
-    if (locationAdminIds && locationAdminIds.length > 0) {
+    if (locationAdminIds) {
       monthlySalesQuery = monthlySalesQuery.in('admin_id', locationAdminIds);
     }
 
@@ -310,7 +278,7 @@ export async function GET(request: NextRequest) {
       .gte('check_in_time', startOfWeek.toISOString())
       .lte('check_in_time', endOfWeek.toISOString());
     
-    if (locationAdminIds && locationAdminIds.length > 0) {
+    if (locationAdminIds) {
       weeklyCheckInsQuery = weeklyCheckInsQuery.in('assigned_admin_id', locationAdminIds);
     }
 
@@ -342,7 +310,7 @@ export async function GET(request: NextRequest) {
       .gte('check_in_time', startOfMonth.toISOString())
       .lte('check_in_time', endOfMonth.toISOString());
     
-    if (locationAdminIds && locationAdminIds.length > 0) {
+    if (locationAdminIds) {
       monthlyCheckInsQuery = monthlyCheckInsQuery.in('assigned_admin_id', locationAdminIds);
     }
 
@@ -393,7 +361,7 @@ export async function GET(request: NextRequest) {
       .in('status', ['pending', 'in_progress']);
     
     // Filter by location (through assigned_admin_id)
-    if (locationAdminIds && locationAdminIds.length > 0) {
+    if (locationAdminIds) {
       pendingQuery = pendingQuery.in('assigned_admin_id', locationAdminIds);
     }
 
@@ -417,7 +385,7 @@ export async function GET(request: NextRequest) {
       .in('status', ['pending', 'in_progress']);
     
     // Filter by location (through assigned_admin_id)
-    if (locationAdminIds && locationAdminIds.length > 0) {
+    if (locationAdminIds) {
       pendingAmountQuery = pendingAmountQuery.in('assigned_admin_id', locationAdminIds);
     }
 
@@ -475,7 +443,7 @@ export async function GET(request: NextRequest) {
       .not('assigned_washer_id', 'is', null);
     
     // Filter by location (through assigned_admin_id)
-    if (locationAdminIds && locationAdminIds.length > 0) {
+    if (locationAdminIds) {
       performanceQuery = performanceQuery.in('assigned_admin_id', locationAdminIds);
     }
 
@@ -547,7 +515,7 @@ export async function GET(request: NextRequest) {
       .limit(10);
     
     // Filter by location (through assigned_admin_id)
-    if (locationAdminIds && locationAdminIds.length > 0) {
+    if (locationAdminIds) {
       recentQuery = recentQuery.in('assigned_admin_id', locationAdminIds);
     }
 

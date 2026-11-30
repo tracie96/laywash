@@ -1,4 +1,5 @@
 "use client";
+import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import React, { useState, useEffect, useCallback } from 'react';
 import Badge from '@/components/ui/badge/Badge';
 import Button from '@/components/ui/button/Button';
@@ -67,11 +68,7 @@ const OperationsCheckInsPage: React.FC = () => {
       if (filter !== 'all') params.append('status', filter);
       if (paymentFilter !== 'all') params.append('paymentStatus', paymentFilter);
       
-      const response = await fetch(`/api/admin/check-ins?${params.toString()}`, {
-        headers: {
-          'X-Admin-ID': user?.id || '',
-        },
-      });
+      const response = await authenticatedFetch(`/api/admin/check-ins?${params.toString()}`);
       const data = await response.json();
       
       if (data.success) {
@@ -93,11 +90,10 @@ const OperationsCheckInsPage: React.FC = () => {
 
   const handleStatusUpdate = async (checkInId: string, newStatus: string) => {
     try {
-      const response = await fetch(`/api/admin/check-ins/${checkInId}`, {
+      const response = await authenticatedFetch(`/api/admin/check-ins/${checkInId}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          'X-Admin-ID': user?.id || '',
         },
         body: JSON.stringify({
           status: newStatus
@@ -118,11 +114,10 @@ const OperationsCheckInsPage: React.FC = () => {
 
   const handlePaymentUpdate = async (checkInId: string, paymentMethod: string) => {
     try {
-      const response = await fetch(`/api/admin/check-ins/${checkInId}`, {
+      const response = await authenticatedFetch(`/api/admin/check-ins/${checkInId}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          'X-Admin-ID': user?.id || '',
         },
         body: JSON.stringify({
           paymentStatus: 'paid',

@@ -1,4 +1,5 @@
 "use client";
+import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import React, { useState, useEffect, useCallback } from "react";
 import PageBreadCrumb from "@/components/common/PageBreadCrumb";
 import { useAuth } from "@/context/AuthContext";
@@ -206,7 +207,7 @@ const FinancialBonusesPage: React.FC = () => {
 
   const fetchCustomers = async () => {
     try {
-      const response = await fetch('/api/admin/customers?includeStats=true');
+      const response = await authenticatedFetch('/api/admin/customers?includeStats=true');
       const data = await response.json();
       if (data.success) {
         setCustomers(data.customers);
@@ -219,7 +220,7 @@ const FinancialBonusesPage: React.FC = () => {
 
   const fetchWashers = async () => {
     try {
-      const response = await fetch('/api/admin/washers');
+      const response = await authenticatedFetch('/api/admin/washers');
       const data = await response.json();
       if (data.success) {
         setWashers(data.washers);
@@ -303,11 +304,10 @@ const FinancialBonusesPage: React.FC = () => {
 
     try {
       // Create bonus entry
-      const bonusResponse = await fetch('/api/admin/bonuses', {
+      const bonusResponse = await authenticatedFetch('/api/admin/bonuses', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-Admin-ID': user?.id || '',
         },
         body: JSON.stringify({
           type: createForm.type,

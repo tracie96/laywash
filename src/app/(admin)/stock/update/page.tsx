@@ -1,4 +1,5 @@
 "use client";
+import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import React, { useState, useEffect } from 'react';
 import Button from '@/components/ui/button/Button';
 import InputField from '@/components/form/input/InputField';
@@ -144,11 +145,10 @@ const StockUpdatePage: React.FC = () => {
     setError(null);
 
     try {
-      const response = await fetch('/api/admin/inventory', {
+      const response = await authenticatedFetch('/api/admin/inventory', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-Admin-ID': user?.id || '',
         },
         body: JSON.stringify(createForm),
       });
@@ -202,11 +202,10 @@ const StockUpdatePage: React.FC = () => {
 
     try {
       // Call API to update stock
-      const response = await fetch(`/api/admin/inventory/${selectedItem.id}`, {
+      const response = await authenticatedFetch(`/api/admin/inventory/${selectedItem.id}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          'X-Admin-ID': user?.id || '',
         },
         body: JSON.stringify({
           currentStock: newStock
@@ -275,11 +274,10 @@ const StockUpdatePage: React.FC = () => {
     setError(null);
 
     try {
-      const response = await fetch(`/api/admin/inventory/${editingItem.id}`, {
+      const response = await authenticatedFetch(`/api/admin/inventory/${editingItem.id}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          'X-Admin-ID': user?.id || '',
         },
         body: JSON.stringify(editForm),
       });

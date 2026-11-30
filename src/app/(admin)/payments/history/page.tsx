@@ -1,4 +1,5 @@
 "use client";
+import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Badge from '@/components/ui/badge/Badge';
 import Button from '@/components/ui/button/Button';
@@ -98,11 +99,7 @@ const PaymentHistoryPage: React.FC = () => {
       if (startDate) params.append('startDate', startDate);
       if (endDate) params.append('endDate', endDate);
       
-      const response = await fetch(`/api/admin/payments?${params.toString()}`, {
-        headers: {
-          'X-Admin-ID': user.id,
-        },
-      });
+      const response = await authenticatedFetch(`/api/admin/payments?${params.toString()}`);
       const data = await response.json();
       
       if (data.success) {
@@ -128,11 +125,7 @@ const PaymentHistoryPage: React.FC = () => {
       if (startDate) params.append('startDate', startDate);
       if (endDate) params.append('endDate', endDate);
 
-      const response = await fetch(`/api/admin/earnings?${params.toString()}`, {
-        headers: {
-          'X-Admin-ID': user.id,
-        },
-      });
+      const response = await authenticatedFetch(`/api/admin/earnings?${params.toString()}`);
       const data = await response.json();
 
       if (data.success && data.data) {
@@ -169,7 +162,7 @@ const PaymentHistoryPage: React.FC = () => {
 
   const handleMarkAsPaid = async (paymentId: string) => {
     try {
-      const response = await fetch(`/api/admin/check-ins/${paymentId}`, {
+      const response = await authenticatedFetch(`/api/admin/check-ins/${paymentId}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',

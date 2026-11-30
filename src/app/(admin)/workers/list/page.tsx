@@ -1,4 +1,5 @@
 "use client";
+import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import React, { useState, useEffect, useCallback } from 'react';
 import Badge from '@/components/ui/badge/Badge';
 import Button from '@/components/ui/button/Button';
@@ -43,11 +44,7 @@ const WorkerListPage: React.FC = () => {
       setIsLoading(true);
       setError(null);
       
-      const response = await fetch('/api/admin/washers', {
-        headers: {
-          'X-Admin-ID': user.id,
-        },
-      });
+      const response = await authenticatedFetch('/api/admin/washers');
       const data = await response.json();
       
       if (data.success) {

@@ -1,4 +1,5 @@
 "use client";
+import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import React, { useState, useEffect, useCallback } from 'react';
 import Button from '@/components/ui/button/Button';
 import Badge from '@/components/ui/badge/Badge';
@@ -111,11 +112,7 @@ const ActiveCheckInsPage: React.FC = () => {
       
       if (!user?.id) return;
       
-      const response = await fetch(`/api/admin/check-ins?${searchParams.toString()}`, {
-        headers: {
-          'X-Admin-ID': user.id,
-        },
-      });
+      const response = await authenticatedFetch(`/api/admin/check-ins?${searchParams.toString()}`);
       const result = await response.json();
       
       if (result.success) {
@@ -156,7 +153,7 @@ const ActiveCheckInsPage: React.FC = () => {
   const fetchWashers = async () => {
     try {
       console.log('Fetching washers...');
-      const response = await fetch('/api/admin/washers');
+      const response = await authenticatedFetch('/api/admin/washers');
       const result = await response.json();
       
       console.log('Washers API response:', result);
@@ -271,7 +268,7 @@ const ActiveCheckInsPage: React.FC = () => {
         requestBody.reason = reason;
       }
 
-      const response = await fetch(`/api/admin/check-ins/${checkInId}`, {
+      const response = await authenticatedFetch(`/api/admin/check-ins/${checkInId}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -373,7 +370,7 @@ const ActiveCheckInsPage: React.FC = () => {
 
   const handleAssignWasher = async (checkInId: string, washerId: string) => {
     try {
-      const response = await fetch(`/api/admin/check-ins/${checkInId}`, {
+      const response = await authenticatedFetch(`/api/admin/check-ins/${checkInId}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -410,11 +407,10 @@ const ActiveCheckInsPage: React.FC = () => {
     setSendingSMS(checkInId);
     
     try {
-      const response = await fetch('/api/admin/send-sms', {
+      const response = await authenticatedFetch('/api/admin/send-sms', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-Admin-ID': user?.id || '',
         },
         body: JSON.stringify({ 
           checkInId: checkInId

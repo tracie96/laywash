@@ -167,6 +167,7 @@ const adminItems: NavItem[] = [
     subItems: [
       { name: "Tool Management", path: "/tools/management", pro: false },
       { name: "Tool Assignments", path: "/tools/assignments", pro: false },
+      { name: "Tags", path: "/tools/tags", pro: false },
     ],
     roles: ["admin"]
   },

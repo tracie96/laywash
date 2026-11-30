@@ -1,4 +1,5 @@
 "use client";
+import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import React, { useState, useEffect, useCallback } from 'react';
 import Button from '@/components/ui/button/Button';
 import { useAuth } from '@/context/AuthContext';
@@ -71,7 +72,7 @@ const CashOutPage: React.FC = () => {
   // Fetch locations
   const fetchLocations = useCallback(async () => {
     try {
-      const response = await fetch('/api/admin/locations');
+      const response = await authenticatedFetch('/api/admin/locations');
       const data = await response.json();
       
       if (data.success) {
@@ -105,11 +106,7 @@ const CashOutPage: React.FC = () => {
         params.append('locationId', selectedLocation);
       }
       
-      const response = await fetch(`/api/admin/expenses?${params.toString()}`, {
-        headers: {
-          'X-Admin-ID': user.id,
-        },
-      });
+      const response = await authenticatedFetch(`/api/admin/expenses?${params.toString()}`);
       const data = await response.json();
       
       if (data.success) {
@@ -151,11 +148,10 @@ const CashOutPage: React.FC = () => {
     try {
       setIsDeleting(true);
 
-      const response = await fetch(`/api/admin/expenses/${expenseToDelete.id}`, {
+      const response = await authenticatedFetch(`/api/admin/expenses/${expenseToDelete.id}`, {
         method: 'DELETE',
         headers: {
           'Content-Type': 'application/json',
-          'X-Admin-ID': user.id,
         },
       });
 

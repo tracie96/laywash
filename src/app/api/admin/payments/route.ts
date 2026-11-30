@@ -1,3 +1,4 @@
+import { getAdminLocationScope, requireActiveUser } from '@/lib/apiAuth';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { selectAll } from '@/lib/supabaseQuery';
@@ -71,42 +72,12 @@ export async function GET(request: NextRequest) {
     const sortOrder = searchParams.get('sortOrder') || 'desc';
     const startDate = searchParams.get('startDate');
     const endDate = searchParams.get('endDate');
-    const currentAdminId = request.headers.get('X-Admin-ID');
+    const auth = await requireActiveUser(request, supabaseAdmin);
+    if (auth.error) return auth.error;
     const startDateTime = startDate ? parseDateBoundary(startDate, 'start') : null;
     const endDateTime = endDate ? parseDateBoundary(endDate, 'end') : null;
 
-    // Get admin location for filtering
-    let isSuperAdmin = false;
-    let locationAdminIds: string[] | null = null;
-    
-    if (currentAdminId) {
-      const { data: adminUser } = await supabaseAdmin
-        .from('users')
-        .select('role')
-        .eq('id', currentAdminId)
-        .single();
-      
-      isSuperAdmin = adminUser?.role === 'super_admin';
-      
-      if (!isSuperAdmin) {
-        const { data: adminProfile } = await supabaseAdmin
-          .from('admin_profiles')
-          .select('location')
-          .eq('user_id', currentAdminId)
-          .single();
-        
-        const adminLocation = adminProfile?.location || null;
-        
-        if (adminLocation) {
-          const { data: locationAdmins } = await supabaseAdmin
-            .from('admin_profiles')
-            .select('user_id')
-            .eq('location', adminLocation);
-          
-          locationAdminIds = locationAdmins?.map(a => a.user_id) || [];
-        }
-      }
-    }
+    const { adminIds: locationAdminIds } = await getAdminLocationScope(supabaseAdmin, auth.user);
 
     const buildPaymentsQuery = () => {
       let query = supabaseAdmin
@@ -153,7 +124,7 @@ export async function GET(request: NextRequest) {
         .order(sortBy, { ascending: sortOrder === 'asc' })
         .order('id');
 
-      if (locationAdminIds && locationAdminIds.length > 0) {
+      if (locationAdminIds) {
         query = query.in('assigned_admin_id', locationAdminIds);
       }
 

@@ -1,8 +1,8 @@
 "use client";
+import { authenticatedFetch } from '@/lib/authenticatedFetch';
 import React, { useState, useCallback, useEffect } from 'react';
 import Badge from '@/components/ui/badge/Badge';
 import Button from '@/components/ui/button/Button';
-import { useAuth } from '@/context/AuthContext';
 import StockMovements from '@/components/carwash/StockMovements';
 import PageBreadCrumb from "@/components/common/PageBreadCrumb";
 import { Modal } from '@/components/ui/modal';
@@ -36,7 +36,6 @@ interface CreateStockForm {
 }
 
 const StockInventoryPage: React.FC = () => {
-  const { user } = useAuth();
   const [stockItems, setStockItems] = useState<StockItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -130,11 +129,10 @@ const StockInventoryPage: React.FC = () => {
     setError(null);
 
     try {
-      const response = await fetch('/api/admin/inventory', {
+      const response = await authenticatedFetch('/api/admin/inventory', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'X-Admin-ID': user?.id || '',
         },
         body: JSON.stringify(createForm),
       });
@@ -185,11 +183,10 @@ const StockInventoryPage: React.FC = () => {
     setError(null);
 
     try {
-      const response = await fetch(`/api/admin/inventory/${selectedItem.id}`, {
+      const response = await authenticatedFetch(`/api/admin/inventory/${selectedItem.id}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          'X-Admin-ID': user?.id || '',
         },
         body: JSON.stringify({
           currentStock: restockAmount

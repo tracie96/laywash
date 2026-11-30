@@ -1,3 +1,4 @@
+import { requireActiveUser } from '@/lib/apiAuth';
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { SMSService } from '../../../../lib/sms';
@@ -137,6 +138,9 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const auth = await requireActiveUser(request, supabaseAdmin);
+    if (auth.error) return auth.error;
+
     const { 
       type, 
       recipientId, 
@@ -198,7 +202,7 @@ export async function POST(request: NextRequest) {
         movementType: 'bonus',
         previousBalance: item.current_stock,
         newBalance: item.current_stock - 1,
-        adminId: request.headers.get('X-Admin-ID'),
+        adminId: auth.user.id,
         reason: `Bonus item: ${reason}`
       });
     }
